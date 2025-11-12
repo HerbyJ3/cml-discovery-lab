@@ -1,0 +1,78 @@
+---
+- name: Configure Discovery Test Bed Devices
+  hosts: all
+  gather_facts: no
+  
+  tasks:
+    - name: Wait for devices to be reachable
+      wait_for_connection:
+        timeout: 300
+      
+    - name: Configure hostname and basic settings
+      cisco.ios.ios_config:
+        lines:
+          - hostname {{ inventory_hostname }}
+          - enable secret cisco123
+          - username admin privilege 15 secret admin123
+          - ip domain-name lab.local
+          - line vty 0 4
+          - login local
+          - transport input ssh
+          - exec-timeout 30 0
+          - exit
+          - snmp-server community public RO
+          - snmp-server location Discovery-TestBed
+      
+    - name: Generate SSH keys
+      cisco.ios.ios_config:
+        lines:
+          - crypto key generate rsa modulus 2048
+        match: none
+      ignore_errors: yes
+
+- name: Configure OSPF on routers
+  hosts: routers
+  gather_facts: no
+  
+  tasks:
+    - name: Enable OSPF
+      cisco.ios.ios_config:
+        lines:
+          - router ospf 1
+          - router-id {{ router_id }}
+          - network {{ ospf_network }} area 0
+          - passive-interface GigabitEthernet0/3
+      when: router_id is defined
+
+- name: Configure VLANs on switches
+  hosts: switches
+  gather_facts: no
+  
+  tasks:
+    - name: Create VLANs
+      cisco.ios.ios_config:
+        lines:
+          - vlan 10
+          - name Data-VLAN
+          - vlan 20
+          - name Voice-VLAN
+          - vlan 30
+          - name Guest-VLAN
+          - vlan 99
+          - name Management-VLAN
+
+- name: Verify configuration
+  hosts: all
+  gather_facts: no
+  
+  tasks:
+    - name: Show running config
+      cisco.ios.ios_command:
+        commands:
+          - show running-config | include hostname
+          - show ip interface brief
+      register: output
+      
+    - name: Display output
+      debug:
+        var: output.stdout_lines

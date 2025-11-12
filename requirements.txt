@@ -1,0 +1,5 @@
+virl2-client>=2.0.0
+ansible>=8.0.0
+pyyaml>=6.0
+netmiko>=4.0.0
+jinja2>=3.0.0

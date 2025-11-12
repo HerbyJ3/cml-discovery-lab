@@ -1,0 +1,54 @@
+!
+hostname {{ hostname }}
+!
+! Enable password
+enable secret cisco123
+!
+! Console and VTY configuration
+line con 0
+ logging synchronous
+ exec-timeout 0 0
+line vty 0 4
+ login local
+ transport input ssh
+ exec-timeout 30 0
+!
+! Local user for management
+username admin privilege 15 secret admin123
+!
+! Management interface configuration
+interface {{ mgmt_interface }}
+ description Management Interface
+ ip address {{ mgmt_ip }} 255.255.255.0
+ no shutdown
+!
+! SSH Configuration
+ip domain-name lab.local
+crypto key generate rsa modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+!
+! SNMP Configuration (for discovery)
+snmp-server community public RO
+snmp-server community private RW
+snmp-server location {{ location | default('Lab') }}
+snmp-server contact {{ contact | default('Network Admin') }}
+snmp-server enable traps
+!
+! Logging
+logging buffered 51200 warnings
+!
+! NTP (if applicable)
+! ntp server 10.0.0.1
+!
+! Banner
+banner motd ^
+*************************************************************
+  {{ hostname }} - Discovery Test Bed
+  Unauthorized access prohibited
+  Management IP: {{ mgmt_ip }}
+*************************************************************
+^
+!
+end

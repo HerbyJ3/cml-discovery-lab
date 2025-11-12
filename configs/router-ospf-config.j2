@@ -1,0 +1,7 @@
+!
+! OSPF Configuration
+router ospf 1
+ router-id {{ router_id }}
+ network {{ ospf_network }} area {{ ospf_area | default('0') }}
+ passive-interface {{ mgmt_interface }}
+!
