@@ -1,0 +1,68 @@
+---
+# Quick verification playbook to check connectivity and protocols
+# Usage: ansible-playbook -i inventory/hosts.ini playbooks/verify-network.yml
+
+- name: Verify Core Routers
+  hosts: core_routers
+  gather_facts: no
+  
+  tasks:
+    - name: Check OSPF neighbors
+      cisco.ios.ios_command:
+        commands:
+          - show ip ospf neighbor
+      register: ospf_output
+    
+    - name: Check BGP summary
+      cisco.ios.ios_command:
+        commands:
+          - show ip bgp summary
+      register: bgp_output
+    
+    - name: Display OSPF neighbors
+      debug:
+        msg: "{{ ospf_output.stdout_lines }}"
+    
+    - name: Display BGP summary
+      debug:
+        msg: "{{ bgp_output.stdout_lines }}"
+
+- name: Verify Distribution Switches
+  hosts: distribution_switches
+  gather_facts: no
+  
+  tasks:
+    - name: Check VLAN configuration
+      cisco.nxos.nxos_command:
+        commands:
+          - show vlan brief
+      register: vlan_output
+    
+    - name: Check HSRP status
+      cisco.nxos.nxos_command:
+        commands:
+          - show hsrp brief
+      register: hsrp_output
+    
+    - name: Display VLANs
+      debug:
+        msg: "{{ vlan_output.stdout_lines }}"
+    
+    - name: Display HSRP
+      debug:
+        msg: "{{ hsrp_output.stdout_lines }}"
+
+- name: Verify Access Switches
+  hosts: access_switches
+  gather_facts: no
+  
+  tasks:
+    - name: Check interface status
+      cisco.ios.ios_command:
+        commands:
+          - show ip interface brief
+      register: int_output
+    
+    - name: Display interfaces
+      debug:
+        msg: "{{ int_output.stdout_lines }}"

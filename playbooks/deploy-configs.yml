@@ -1,0 +1,70 @@
+---
+# Deploy all configurations to CML lab devices
+# Usage: ansible-playbook -i inventory/hosts.ini playbooks/deploy-configs.yml
+
+- name: Deploy Core Router Configurations
+  hosts: core_routers
+  gather_facts: no
+  
+  tasks:
+    - name: Deploy Core-RTR-01 config
+      cisco.ios.ios_config:
+        src: "../configs/core-rtr-01.cfg"
+        save_when: modified
+      when: inventory_hostname == 'core-rtr-01'
+    
+    - name: Deploy Core-RTR-02 config
+      cisco.ios.ios_config:
+        src: "../configs/core-rtr-02.cfg"
+        save_when: modified
+      when: inventory_hostname == 'core-rtr-02'
+
+- name: Deploy ISP Router Configuration
+  hosts: isp_router
+  gather_facts: no
+  
+  tasks:
+    - name: Deploy ISP-Edge config
+      cisco.ios.ios_config:
+        src: "../configs/isp-edge-router.cfg"
+        save_when: modified
+
+- name: Deploy Distribution Switch Configurations
+  hosts: distribution_switches
+  gather_facts: no
+  
+  tasks:
+    - name: Deploy nxos9000-0 config
+      cisco.nxos.nxos_config:
+        src: "../configs/nxos9000-0-dist-primary.cfg"
+        save_when: modified
+      when: inventory_hostname == 'nxos9000-0'
+    
+    - name: Deploy nxos9000-1 config
+      cisco.nxos.nxos_config:
+        src: "../configs/nxos9000-1-dist-secondary.cfg"
+        save_when: modified
+      when: inventory_hostname == 'nxos9000-1'
+
+- name: Deploy Access Switch Configurations
+  hosts: access_switches
+  gather_facts: no
+  
+  tasks:
+    - name: Deploy Access-SW-01 config
+      cisco.ios.ios_config:
+        src: "../configs/access-sw-01-floor1.cfg"
+        save_when: modified
+      when: inventory_hostname == 'access-sw-01'
+    
+    - name: Deploy Access-SW-02 config
+      cisco.ios.ios_config:
+        src: "../configs/access-sw-02-floor2.cfg"
+        save_when: modified
+      when: inventory_hostname == 'access-sw-02'
+    
+    - name: Deploy iol-l2-0 config
+      cisco.ios.ios_config:
+        src: "../configs/iol-l2-0-floor3.cfg"
+        save_when: modified
+      when: inventory_hostname == 'iol-l2-0'

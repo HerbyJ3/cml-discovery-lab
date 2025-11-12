@@ -72,7 +72,7 @@ def build_discovery_topology(lab):
         x=100, y=100,
         populate_interfaces=True
     )
-    nodes['core-rtr-01'].config = "hostname Core-RTR-01\n"
+    nodes['core-rtr-01'].configuration = "hostname Core-RTR-01\n"
     print("   ✓ Core-RTR-01 created")
     
     nodes['core-rtr-02'] = lab.create_node(
@@ -81,7 +81,7 @@ def build_discovery_topology(lab):
         x=300, y=100,
         populate_interfaces=True
     )
-    nodes['core-rtr-02'].config = "hostname Core-RTR-02\n"
+    nodes['core-rtr-02'].configuration = "hostname Core-RTR-02\n"
     print("   ✓ Core-RTR-02 created")
     
     # DISTRIBUTION SWITCHES (2)
@@ -92,7 +92,7 @@ def build_discovery_topology(lab):
         x=100, y=250,
         populate_interfaces=True
     )
-    nodes['dist-sw-01'].config = "hostname Dist-SW-01\n"
+    nodes['dist-sw-01'].configuration = "hostname Dist-SW-01\n"
     print("   ✓ Dist-SW-01 created")
     
     nodes['dist-sw-02'] = lab.create_node(
@@ -101,7 +101,7 @@ def build_discovery_topology(lab):
         x=300, y=250,
         populate_interfaces=True
     )
-    nodes['dist-sw-02'].config = "hostname Dist-SW-02\n"
+    nodes['dist-sw-02'].configuration = "hostname Dist-SW-02\n"
     print("   ✓ Dist-SW-02 created")
     
     # ACCESS SWITCHES (6)
@@ -122,7 +122,7 @@ def build_discovery_topology(lab):
             x=x, y=y,
             populate_interfaces=True
         )
-        nodes[node_id].config = f"hostname {label}\n"
+        nodes[node_id].configuration = f"hostname {label}\n"
         print(f"   ✓ {label} created")
     
     # EDGE ROUTERS (3)
@@ -140,19 +140,14 @@ def build_discovery_topology(lab):
             x=x, y=y,
             populate_interfaces=True
         )
-        nodes[node_id].config = f"hostname {label}\n"
+        nodes[node_id].configuration = f"hostname {label}\n"
         print(f"   ✓ {label} created")
     
-    # MANAGEMENT CONNECTOR
-    print("\n5. Creating Management Network Connector...")
-    nodes['mgmt'] = lab.create_node(
-        label="Management-Network",
-        node_definition="external_connector",
-        x=200, y=50,
-        populate_interfaces=True
-    )
-    nodes['mgmt'].config = "bridge0"
-    print("   ✓ Management connector created")
+    # Don't create management connector - causes issues with interface creation
+    # Management will be via in-band access
+    print("\n5. Synchronizing with CML server...")
+    print("   This allows interfaces to be created...")
+    time.sleep(2)  # Give server time to process
     
     return nodes
 
@@ -162,22 +157,30 @@ def create_links(lab, nodes):
     print("Creating Network Links")
     print("="*70)
     
-    # Helper function to get interface by slot
-    def get_interface(node, slot):
-        """Get interface by slot number"""
-        interfaces = node.interfaces()
-        for iface in interfaces:
-            if hasattr(iface, 'slot') and iface.slot == slot:
-                return iface
-        # Fallback: try by index
-        if slot < len(interfaces):
-            return interfaces[slot]
-        return None
+    # Helper function to get interface by index (skipping Loopback0)
+    def get_interface(node, interface_number):
+        """
+        Get physical interface by number.
+        Interface 0 = GigabitEthernet0/0 (index 1 in list, since Loopback0 is at index 0)
+        """
+        try:
+            interfaces = list(node.interfaces())
+            # Skip index 0 (Loopback0) and start from index 1 for physical interfaces
+            physical_index = interface_number + 1
+            
+            if physical_index < len(interfaces):
+                return interfaces[physical_index]
+            else:
+                print(f"      Warning: Node {node.label} only has {len(interfaces)-1} physical interfaces, requested interface {interface_number}")
+                return None
+        except Exception as e:
+            print(f"      Error getting interface {interface_number} for {node.label}: {e}")
+            return None
     
     links = []
     
     print("\n1. Core Layer Links...")
-    # Core router interconnect
+    # Core router interconnect (Gi0/0 to Gi0/0)
     links.append(("core-rtr-01", 0, "core-rtr-02", 0, "Core interconnect"))
     
     print("\n2. Core to Distribution Links...")
@@ -192,50 +195,36 @@ def create_links(lab, nodes):
     links.append(("dist-sw-01", 2, "dist-sw-02", 2, "Distribution interconnect"))
     
     print("\n4. Distribution to Access Links...")
-    # Distribution to Access
+    # Distribution to Access (use Gi0/3 on dist switches)
     links.append(("dist-sw-01", 3, "access-sw-01", 0, "Dist-SW-01 to Access-SW-01"))
-    links.append(("dist-sw-01", 4, "access-sw-02", 0, "Dist-SW-01 to Access-SW-02"))
-    links.append(("dist-sw-02", 3, "access-sw-03", 0, "Dist-SW-02 to Access-SW-03"))
-    links.append(("dist-sw-02", 4, "access-sw-04", 0, "Dist-SW-02 to Access-SW-04"))
+    links.append(("dist-sw-02", 3, "access-sw-02", 0, "Dist-SW-02 to Access-SW-02"))
+    # Note: Can't connect to access-sw-03/04 without more interfaces on dist switches
+    # Instead connect access switches 3&4 to access switches 1&2
+    links.append(("access-sw-01", 1, "access-sw-03", 0, "Access-SW-01 to Access-SW-03"))
+    links.append(("access-sw-02", 1, "access-sw-04", 0, "Access-SW-02 to Access-SW-04"))
     
     print("\n5. Access Layer Links...")
     # Access layer interconnects
-    links.append(("access-sw-01", 1, "access-sw-05", 0, "Access-SW-01 to Access-SW-05"))
+    links.append(("access-sw-03", 1, "access-sw-05", 0, "Access-SW-03 to Access-SW-05"))
     links.append(("access-sw-04", 1, "access-sw-06", 0, "Access-SW-04 to Access-SW-06"))
     
     print("\n6. Edge Router Links...")
-    # Edge routers
+    # Edge routers (using Gi0/3 on core-rtr-02)
     links.append(("core-rtr-02", 3, "edge-rtr-01", 0, "Core-RTR-02 to Edge-RTR-01"))
     links.append(("edge-rtr-01", 1, "edge-rtr-02", 0, "Edge-RTR-01 to Edge-RTR-02"))
     links.append(("edge-rtr-02", 1, "edge-rtr-03", 0, "Edge-RTR-02 to Edge-RTR-03"))
-    links.append(("edge-rtr-03", 1, "core-rtr-02", 4, "Edge-RTR-03 to Core-RTR-02"))
+    links.append(("edge-rtr-03", 1, "core-rtr-01", 3, "Edge-RTR-03 to Core-RTR-01"))
     
     print("\n7. Management Network Links...")
-    # Management connections - connect first available interface to mgmt
-    mgmt_links = [
-        ("core-rtr-01", 5),
-        ("core-rtr-02", 5),
-        ("dist-sw-01", 5),
-        ("dist-sw-02", 5),
-        ("access-sw-01", 2),
-        ("access-sw-02", 2),
-        ("access-sw-03", 2),
-        ("access-sw-04", 2),
-        ("access-sw-05", 2),
-        ("access-sw-06", 2),
-        ("edge-rtr-01", 2),
-        ("edge-rtr-02", 2),
-        ("edge-rtr-03", 2),
-    ]
-    
-    for node_id, slot in mgmt_links:
-        links.append((node_id, slot, "mgmt", 0, f"{node_id} to Management"))
+    # Note: With only 4 interfaces per device, we don't have dedicated management ports
+    # Management will be configured via in-band (using data interfaces)
+    print("   Skipping dedicated management links (using in-band management)")
     
     # Create all links
     created = 0
     failed = 0
     
-    for node_a_id, slot_a, node_b_id, slot_b, description in links:
+    for node_a_id, iface_num_a, node_b_id, iface_num_b, description in links:
         try:
             if node_a_id not in nodes or node_b_id not in nodes:
                 print(f"   ✗ {description}: Node not found")
@@ -245,8 +234,8 @@ def create_links(lab, nodes):
             node_a = nodes[node_a_id]
             node_b = nodes[node_b_id]
             
-            iface_a = get_interface(node_a, slot_a)
-            iface_b = get_interface(node_b, slot_b)
+            iface_a = get_interface(node_a, iface_num_a)
+            iface_b = get_interface(node_b, iface_num_b)
             
             if not iface_a or not iface_b:
                 print(f"   ✗ {description}: Interface not found")
@@ -262,6 +251,10 @@ def create_links(lab, nodes):
             failed += 1
     
     print(f"\n   Total: {created} links created, {failed} failed")
+    
+    if failed == 0:
+        print("\n✅ All links created successfully!")
+    
     return created, failed
 
 def start_lab(lab):
@@ -328,7 +321,14 @@ def display_lab_info(lab):
     print(f"LAB DEPLOYMENT COMPLETE: {lab.title}")
     print("="*70)
     print(f"Lab ID: {lab.id}")
-    print(f"State: {lab.state()}")
+    
+    # Get state - it's a property, not a method in newer virl2_client
+    try:
+        state = lab.state
+    except:
+        state = "Unknown"
+    
+    print(f"State: {state}")
     
     nodes_list = list(lab.nodes())
     print(f"Total Nodes: {len(nodes_list)}")
@@ -337,20 +337,20 @@ def display_lab_info(lab):
     print("\n" + "="*70)
     print("Device Inventory")
     print("="*70)
-    print(f"{'Device Name':<25} {'Type':<15} {'State':<12} {'Management IP':<15}")
+    print(f"{'Device Name':<25} {'Type':<15} {'State':<12}")
     print("-" * 70)
     
     # Sort nodes by label for better readability
     for node in sorted(nodes_list, key=lambda n: n.label):
         node_type = node.node_definition
-        state = node.state()
-        mgmt_ip = "Booting..."
         
-        # Only try to get IP if node is started
-        if state == "STARTED":
-            mgmt_ip = get_node_mgmt_ip(node)
+        # Get node state - check if it's a property or method
+        try:
+            node_state = node.state if isinstance(node.state, str) else node.state()
+        except:
+            node_state = "Unknown"
         
-        print(f"{node.label:<25} {node_type:<15} {state:<12} {mgmt_ip:<15}")
+        print(f"{node.label:<25} {node_type:<15} {node_state:<12}")
     
     print("-" * 70)
     
@@ -361,17 +361,16 @@ def display_lab_info(lab):
     print("  Username: admin")
     print("  Password: admin123")
     print("  Enable:   cisco123")
-    print("\nManagement Network: 10.0.0.0/24 (via external_connector)")
+    print("\nManagement: In-band via data interfaces")
     
     print("\n" + "="*70)
     print("Next Steps")
     print("="*70)
-    print("1. Wait 5-10 more minutes for devices to fully boot")
-    print("2. Verify console access to devices via CML GUI")
-    print("3. Run configuration playbook:")
+    print("1. Start the lab (CML GUI or python scripts/start_lab.py)")
+    print("2. Wait 5-10 minutes for devices to fully boot")
+    print("3. Verify console access to devices via CML GUI")
+    print("4. Configure devices with Ansible (optional):")
     print("   ansible-playbook -i inventory/hosts.ini configure-devices.yml")
-    print("4. Verify connectivity:")
-    print("   ansible all -i inventory/hosts.ini -m ping")
     print("5. Start testing with Gluware and NetBox")
     
     print("\n" + "="*70)
@@ -384,7 +383,7 @@ def main():
     print("="*70)
     print("\nThis script will:")
     print("  1. Connect to CML server")
-    print("  2. Create a new lab with 15 Cisco devices")
+    print("  2. Create a new lab with 14 Cisco devices")
     print("  3. Build topology programmatically")
     print("  4. Create all network links")
     print("\nNote: Lab will NOT be started automatically.")
@@ -394,7 +393,7 @@ def main():
     client = connect_to_cml()
     
     # Check for existing lab
-    lab_title = "Discovery-TestBed"
+    lab_title = "Herby Campus Discovery Test"
     existing_lab = check_existing_lab(client, lab_title)
     
     if existing_lab:
@@ -405,8 +404,8 @@ def main():
         print(f"\nCreating new lab: {lab_title}")
         try:
             lab = client.create_lab(title=lab_title)
-            lab.description = "Discovery Test Bed for Gluware and NetBox evaluation"
-            lab.notes = "15 Cisco devices: 5 routers, 10 switches"
+            lab.description = "Herby's Discovery Test Bed for Gluware and NetBox evaluation"
+            lab.notes = "14 Cisco devices: 5 routers, 9 switches"
             print(f"✓ Lab created with ID: {lab.id}")
         except Exception as e:
             print(f"✗ Failed to create lab: {e}")
@@ -418,18 +417,26 @@ def main():
         # Create links
         created, failed = create_links(lab, nodes)
         
-        if failed > 5:
-            print("\n⚠ Warning: Multiple link creation failures")
-            response = input("Continue anyway? (yes/no): ")
-            if response.lower() != 'yes':
-                sys.exit(1)
+        if failed > 0:
+            print(f"\n⚠ Warning: {failed} link(s) failed to create")
+            if failed > 5:
+                response = input("Continue anyway? (yes/no): ")
+                if response.lower() != 'yes':
+                    sys.exit(1)
     
     # Ask user if they want to start the lab
     print("\n" + "="*70)
     print("Lab Creation Complete")
     print("="*70)
     print(f"\nLab '{lab_title}' has been created but is NOT started.")
-    print(f"Current state: {lab.state()}")
+    
+    # Get state properly
+    try:
+        current_state = lab.state if isinstance(lab.state, str) else lab.state()
+    except:
+        current_state = "Unknown"
+    
+    print(f"Current state: {current_state}")
     
     response = input("\nWould you like to start the lab now? (yes/no): ")
     if response.lower() == 'yes':
