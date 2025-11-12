@@ -386,8 +386,9 @@ def main():
     print("  1. Connect to CML server")
     print("  2. Create a new lab with 15 Cisco devices")
     print("  3. Build topology programmatically")
-    print("  4. Start all devices")
-    print("\nEstimated time: 15-20 minutes\n")
+    print("  4. Create all network links")
+    print("\nNote: Lab will NOT be started automatically.")
+    print("You can start it manually via CML GUI or run a separate start script.\n")
     
     # Connect to CML
     client = connect_to_cml()
@@ -423,11 +424,22 @@ def main():
             if response.lower() != 'yes':
                 sys.exit(1)
     
-    # Start lab if not already started
-    if lab.state() != "STARTED":
+    # Ask user if they want to start the lab
+    print("\n" + "="*70)
+    print("Lab Creation Complete")
+    print("="*70)
+    print(f"\nLab '{lab_title}' has been created but is NOT started.")
+    print(f"Current state: {lab.state()}")
+    
+    response = input("\nWould you like to start the lab now? (yes/no): ")
+    if response.lower() == 'yes':
         start_lab(lab)
     else:
-        print("\n✓ Lab already running")
+        print("\n✓ Lab created but not started.")
+        print("\nTo start the lab later, you can:")
+        print("  1. Use the CML GUI")
+        print("  2. Run: python scripts/start_lab.py")
+        print(f"  3. Or manually start lab ID: {lab.id}")
     
     # Display final information
     display_lab_info(lab)
